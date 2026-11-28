@@ -12,7 +12,9 @@ keywords = ["gamedev", "bevy", "2d"]
 categories = ["game-development"]
 
 [workspace.dependencies]
-bevy = "0.20.1"
+bevy = { version = "0.20.1", features = ["serialize"] }
+serde = { version = "1", features = ["derive"] }
+toml = "1"
 log = { version = "0.4", features = ["max_level_debug", "release_max_level_warn"] }  # improve bevy runtime performance
 rust2d = { path = "crates/rust2d" }
 

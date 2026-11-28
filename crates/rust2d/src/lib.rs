@@ -7,13 +7,18 @@
 //! lights, shadows and depth sorting while keeping a pixel-art look.
 //!
 //! Add [`Rust2dPlugin`] to an empty [`App`] to get a configured window, the
-//! [`state::AppState`] machine, asset loading and the main camera.
+//! [`state::AppState`] machine, asset loading, input bindings and the main
+//! camera.
 
 pub mod camera;
+pub mod input;
 pub mod loading;
 pub mod prelude;
+pub mod render;
 pub mod state;
 pub mod window;
+
+use std::time::Duration;
 
 use bevy::prelude::*;
 
@@ -23,12 +28,27 @@ use crate::{camera::CameraConfig, window::WindowConfig};
 ///
 /// This adds [`DefaultPlugins`] itself, so it should be the first plugin
 /// added to the app.
-#[derive(Debug, Clone, Default)]
+#[derive(Debug, Clone)]
 pub struct Rust2dPlugin {
     /// Primary window settings.
     pub window: WindowConfig,
     /// Main camera settings.
     pub camera: CameraConfig,
+    /// Background color behind everything.
+    pub clear_color: Color,
+    /// Shortest time the loading screen is shown, so it doesn't just flash.
+    pub min_loading_time: Duration,
+}
+
+impl Default for Rust2dPlugin {
+    fn default() -> Self {
+        Self {
+            window: WindowConfig::default(),
+            camera: CameraConfig::default(),
+            clear_color: Color::srgb(0.05, 0.05, 0.08),
+            min_loading_time: Duration::from_secs(1),
+        }
+    }
 }
 
 impl Plugin for Rust2dPlugin {
@@ -39,9 +59,12 @@ impl Plugin for Rust2dPlugin {
                 // Pixel art must be sampled without filtering.
                 .set(ImagePlugin::default_nearest()),
         )
+        .insert_resource(ClearColor(self.clear_color))
         .add_plugins((
             state::StatePlugin,
-            loading::LoadingPlugin,
+            loading::LoadingPlugin {
+                min_duration: self.min_loading_time,
+            },
             window::WindowManagementPlugin::new(&self.window),
             camera::CameraPlugin::new(self.camera.clone()),
         ));

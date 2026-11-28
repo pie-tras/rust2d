@@ -19,3 +19,5 @@ dev = ["bevy/dynamic_linking"]
 
 [dependencies]
 bevy.workspace = true
+serde.workspace = true
+toml.workspace = true

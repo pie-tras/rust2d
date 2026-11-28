@@ -20,4 +20,5 @@ dev = ["rust2d/dev"]
 [dependencies]
 rust2d.workspace = true
 bevy.workspace = true
+serde.workspace = true
 log.workspace = true

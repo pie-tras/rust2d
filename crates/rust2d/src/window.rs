@@ -5,7 +5,7 @@
 //! (fullscreen, vsync); change it from a settings menu or keybind and the
 //! primary window is updated to match.
 //!
-//! Default keybinds: `F11` or `Alt+Enter` toggles fullscreen.
+//! `F11` toggles fullscreen.
 
 use bevy::{
     prelude::*,
@@ -134,8 +134,7 @@ impl Plugin for WindowManagementPlugin {
 }
 
 fn toggle_fullscreen(keys: Res<ButtonInput<KeyCode>>, mut settings: ResMut<WindowSettings>) {
-    let alt = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
-    if keys.just_pressed(KeyCode::F11) || (alt && keys.just_pressed(KeyCode::Enter)) {
+    if keys.just_pressed(KeyCode::F11) {
         settings.fullscreen = !settings.fullscreen;
     }
 }

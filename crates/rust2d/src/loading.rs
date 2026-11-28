@@ -3,7 +3,11 @@
 //! Games describe the assets they need as an [`AssetCollection`] resource and
 //! register it with [`AssetCollectionAppExt::init_asset_collection`]. The app
 //! stays in [`AppState::Loading`] until every registered asset (and its
-//! dependencies) has finished loading, then moves to [`AppState::MainMenu`].
+//! dependencies) has finished loading and a minimum time has passed, then
+//! moves to [`AppState::MainMenu`]. The minimum keeps the loading screen from
+//! flashing by; [`LoadingQueue::displayed_progress`] eases over that time.
+
+use std::time::Duration;
 
 use bevy::{
     asset::{RecursiveDependencyLoadState, UntypedAssetId},
@@ -43,6 +47,8 @@ impl AssetCollectionAppExt for App {
 pub struct LoadingQueue {
     pending: Vec<UntypedAssetId>,
     total: usize,
+    elapsed: Duration,
+    min_duration: Duration,
 }
 
 impl LoadingQueue {
@@ -67,29 +73,49 @@ impl LoadingQueue {
         progress
     }
 
-    /// True once nothing is pending.
+    /// Progress to show on screen: [`Self::progress`], but never ahead of
+    /// the elapsed fraction of the minimum loading time.
+    #[must_use]
+    pub fn displayed_progress(&self) -> f32 {
+        let time = if self.min_duration.is_zero() {
+            1.0
+        } else {
+            self.elapsed.as_secs_f32() / self.min_duration.as_secs_f32()
+        };
+        self.progress().min(time.min(1.0))
+    }
+
+    /// True once nothing is pending and the minimum time has passed.
     #[must_use]
     pub fn is_done(&self) -> bool {
-        self.pending.is_empty()
+        self.pending.is_empty() && self.elapsed >= self.min_duration
     }
 }
 
 /// Drives the [`AppState::Loading`] state.
 #[derive(Debug, Default)]
-pub struct LoadingPlugin;
+pub struct LoadingPlugin {
+    /// Shortest time to stay in [`AppState::Loading`].
+    pub min_duration: Duration,
+}
 
 impl Plugin for LoadingPlugin {
     fn build(&self, app: &mut App) {
-        app.init_resource::<LoadingQueue>()
-            .add_systems(Update, poll_loading.run_if(in_state(AppState::Loading)));
+        app.insert_resource(LoadingQueue {
+            min_duration: self.min_duration,
+            ..default()
+        })
+        .add_systems(Update, poll_loading.run_if(in_state(AppState::Loading)));
     }
 }
 
 fn poll_loading(
+    time: Res<Time>,
     mut queue: ResMut<LoadingQueue>,
     server: Res<AssetServer>,
     mut next_state: ResMut<NextState<AppState>>,
 ) {
+    queue.elapsed += time.delta();
     queue
         .pending
         .retain(|&id| match server.recursive_dependency_load_state(id) {
@@ -127,5 +153,24 @@ mod tests {
 
         queue.pending.pop();
         assert!((queue.progress() - 0.5).abs() < f32::EPSILON);
+    }
+
+    #[test]
+    fn waits_for_min_duration() {
+        let mut queue = LoadingQueue {
+            min_duration: Duration::from_secs(1),
+            ..default()
+        };
+        assert!((queue.progress() - 1.0).abs() < f32::EPSILON);
+        assert!(queue.displayed_progress().abs() < f32::EPSILON);
+        assert!(!queue.is_done());
+
+        queue.elapsed = Duration::from_millis(250);
+        assert!((queue.displayed_progress() - 0.25).abs() < f32::EPSILON);
+        assert!(!queue.is_done());
+
+        queue.elapsed = Duration::from_secs(1);
+        assert!((queue.displayed_progress() - 1.0).abs() < f32::EPSILON);
+        assert!(queue.is_done());
     }
 }

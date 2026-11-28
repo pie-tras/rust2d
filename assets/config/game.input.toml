@@ -1,0 +1,43 @@
+# Input bindings for the game. Section names are actions (see game/src/input.rs).
+# Key names: https://docs.rs/bevy/latest/bevy/input/keyboard/enum.KeyCode.html
+# Gamepad names: https://docs.rs/bevy/latest/bevy/input/gamepad/enum.GamepadButton.html
+
+[menu_up]
+keys = ["ArrowUp", "KeyW"]
+gamepad = ["DPadUp"]
+
+[menu_down]
+keys = ["ArrowDown", "KeyS"]
+gamepad = ["DPadDown"]
+
+[confirm]
+keys = ["Enter", "Space"]
+gamepad = ["South"]
+
+[pause]
+keys = ["Escape"]
+gamepad = ["Start"]
+
+[move_up]
+keys = ["KeyW", "ArrowUp"]
+gamepad = ["DPadUp"]
+
+[move_down]
+keys = ["KeyS", "ArrowDown"]
+gamepad = ["DPadDown"]
+
+[move_left]
+keys = ["KeyA", "ArrowLeft"]
+gamepad = ["DPadLeft"]
+
+[move_right]
+keys = ["KeyD", "ArrowRight"]
+gamepad = ["DPadRight"]
+
+[zoom_in]
+keys = ["Equal", "NumpadAdd"]
+gamepad = ["RightTrigger"]
+
+[zoom_out]
+keys = ["Minus", "NumpadSubtract"]
+gamepad = ["LeftTrigger"]

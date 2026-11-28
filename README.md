@@ -9,12 +9,16 @@ we get real lighting, shadows and depth sorting for free.
 
 ```text
 crates/rust2d/   reusable framework (library)
-  camera.rs      tilted orthographic MainCamera + CameraFocus
+  camera.rs      tilted orthographic MainCamera, smoothed follow + zoom via CameraTarget
+  input.rs       data-driven action bindings loaded from *.input.toml
   loading.rs     AssetCollection + LoadingQueue, drives AppState::Loading
+  render.rs      render layers + top/front-only wall mesh with solid shadows
   state.rs       AppState / GamePhase / Simulating + GameplaySystems set
   window.rs      WindowConfig, runtime WindowSettings, fullscreen, pause on focus loss
 game/            the top-down game built on the framework (lib + thin main.rs)
-assets/          textures, shared by the workspace (see .cargo/config.toml)
+assets/          shared by the workspace (see .cargo/config.toml)
+  config/        game.input.toml: key / gamepad bindings
+  texture/       pixel art
 ```
 
 ## Running
@@ -50,6 +54,21 @@ AppState::Loading ──► AppState::MainMenu ◄──► AppState::InGame
   `FixedUpdate`) only run while simulating, so pausing freezes the world.
 - Tag entities with `DespawnOnExit(state)` to clean them up automatically.
 
+## Input
+
+Actions are a game-defined enum; bindings live in
+`assets/config/game.input.toml`:
+
+```toml
+[confirm]
+keys = ["Enter", "Space"]   # bevy KeyCode names
+gamepad = ["South"]         # bevy GamepadButton names
+```
+
+Unknown actions, keys or buttons fail to load. Read actions through
+`Res<ActionState<Action>>` or `.run_if(action_just_pressed(Action::Confirm))`.
+F11 always toggles fullscreen.
+
 ## World conventions
 
 - `X` east, `Y` up, `Z` south (toward the bottom of the screen).
@@ -57,6 +76,9 @@ AppState::Loading ──► AppState::MainMenu ◄──► AppState::InGame
 - The tile grid lies on the `XZ` plane; walls extrude along `+Y`.
 - The camera looks from `+Z`, so walls only need their top and front (`+Z`)
   faces. Floors need only their top face.
+- Shadows still come from solid volumes: shadow-only geometry goes on
+  `render::SHADOW_LAYER`, which lights see (`render::light_layers()`) but the
+  camera does not.
 
 ## Planned
 
@@ -64,3 +86,4 @@ AppState::Loading ──► AppState::MainMenu ◄──► AppState::InGame
 - Entities as camera-facing textured quads that depth-sort against walls.
 - Pixel-perfect camera snapping / integer scaling.
 - Per-player input mapping for local multiplayer.
+- Data-driven asset manifest (TOML) instead of the `TextureAssets` struct.

@@ -1,30 +1,75 @@
-//! Menu input shared by keyboard and every connected gamepad, so any local
-//! player can drive menus. Usable directly as run conditions.
+//! The game's input actions. Bindings live in `assets/config/game.input.toml`.
 
-use bevy::prelude::*;
+use bevy::{prelude::*, reflect::TypePath};
+use rust2d::prelude::*;
+use serde::Deserialize;
 
-fn any_gamepad_just_pressed(gamepads: &Query<&Gamepad>, button: GamepadButton) -> bool {
-    gamepads.iter().any(|gamepad| gamepad.just_pressed(button))
+/// Every bindable action in the game.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Deserialize, TypePath)]
+#[serde(rename_all = "snake_case")]
+pub enum Action {
+    /// Move the menu selection up.
+    MenuUp,
+    /// Move the menu selection down.
+    MenuDown,
+    /// Activate the selected menu button.
+    Confirm,
+    /// Pause or resume.
+    Pause,
+    /// Move north.
+    MoveUp,
+    /// Move south.
+    MoveDown,
+    /// Move west.
+    MoveLeft,
+    /// Move east.
+    MoveRight,
+    /// Zoom the camera in.
+    ZoomIn,
+    /// Zoom the camera out.
+    ZoomOut,
 }
 
-/// Confirm / start: `Enter`, `Space`, or gamepad `South` (A / Cross).
-#[must_use]
-pub fn confirm_pressed(keys: Res<ButtonInput<KeyCode>>, gamepads: Query<&Gamepad>) -> bool {
-    let alt = keys.any_pressed([KeyCode::AltLeft, KeyCode::AltRight]);
-    // Alt+Enter is reserved for fullscreen.
-    (!alt && keys.just_pressed(KeyCode::Enter))
-        || keys.just_pressed(KeyCode::Space)
-        || any_gamepad_just_pressed(&gamepads, GamepadButton::South)
+/// Path of the bindings file, relative to the assets folder.
+pub const BINDINGS_PATH: &str = "config/game.input.toml";
+
+/// Registers [`Action`].
+#[derive(Debug, Default)]
+pub struct InputPlugin;
+
+impl Plugin for InputPlugin {
+    fn build(&self, app: &mut App) {
+        app.add_input_actions::<Action>(BINDINGS_PATH);
+    }
 }
 
-/// Back / pause: `Escape`, or gamepad `Start`.
-#[must_use]
-pub fn pause_pressed(keys: Res<ButtonInput<KeyCode>>, gamepads: Query<&Gamepad>) -> bool {
-    keys.just_pressed(KeyCode::Escape) || any_gamepad_just_pressed(&gamepads, GamepadButton::Start)
-}
+#[cfg(test)]
+mod tests {
+    use rust2d::input::InputBindings;
 
-/// Quit to menu / exit: `Q`, or gamepad `Select`.
-#[must_use]
-pub fn quit_pressed(keys: Res<ButtonInput<KeyCode>>, gamepads: Query<&Gamepad>) -> bool {
-    keys.just_pressed(KeyCode::KeyQ) || any_gamepad_just_pressed(&gamepads, GamepadButton::Select)
+    use super::*;
+
+    #[test]
+    fn shipped_bindings_parse_and_bind_every_action() {
+        let path = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../assets/config/game.input.toml"
+        );
+        let text = std::fs::read_to_string(path).unwrap();
+        let bindings = InputBindings::<Action>::from_toml(&text).unwrap();
+        for action in [
+            Action::MenuUp,
+            Action::MenuDown,
+            Action::Confirm,
+            Action::Pause,
+            Action::MoveUp,
+            Action::MoveDown,
+            Action::MoveLeft,
+            Action::MoveRight,
+            Action::ZoomIn,
+            Action::ZoomOut,
+        ] {
+            assert!(bindings.get(action).is_some(), "{action:?} is not bound");
+        }
+    }
 }

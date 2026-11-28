@@ -11,7 +11,7 @@ fn main() -> AppExit {
                 title: "rust2d".to_owned(),
                 ..default()
             },
-            camera: CameraConfig::default(),
+            ..default()
         })
         .add_plugins(GamePlugin)
         .run()
