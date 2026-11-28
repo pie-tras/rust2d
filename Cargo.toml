@@ -1,11 +1,47 @@
 [workspace]
 resolver = "3"
-members = ["game"]
+members = ["crates/*", "game"]
 
 [workspace.package]
 description = "2D Game"
 edition = "2024"
 rust-version = "1.100.1"
+repository = "https://github.com/pie-tras/rust2d"
+readme = "README.md"
+keywords = ["gamedev", "bevy", "2d"]
+categories = ["game-development"]
+
+[workspace.dependencies]
+bevy = "0.20.1"
+log = { version = "0.4", features = ["max_level_debug", "release_max_level_warn"] }  # improve bevy runtime performance
+rust2d = { path = "crates/rust2d" }
+
+# Enable a small amount of optimization in the dev profile.
+[profile.dev]
+opt-level = 1
+
+# Enable a large amount of optimization in the dev profile for dependencies.
+[profile.dev.package."*"]
+opt-level = 3
+
+# Enable more optimization in the release profile at the cost of compile time.
+[profile.release]
+# Compile the entire crate as one unit.
+# Slows compile times, marginal improvements.
+codegen-units = 1
+# Do a second optimization pass over the entire program, including dependencies.
+# Slows compile times, marginal improvements.
+lto = "thin"
+
+# Optimize for size in the wasm-release profile to reduce load times and bandwidth usage on web.
+[profile.wasm-release]
+# Default to release profile values.
+inherits = "release"
+# Optimize with size in mind (also try "z", sometimes it is better).
+# Slightly slows compile times, great improvements to file size and runtime performance.
+opt-level = "s"
+# Strip all debugging information from the binary to slightly reduce file size.
+strip = "debuginfo"
 
 [workspace.lints.rust]
 unsafe_code = "deny"
@@ -25,6 +61,8 @@ pedantic = { level = "deny", priority = -1 }
 cargo = { level = "deny", priority = -1 }
 cargo_common_metadata = "allow"
 multiple_crate_versions = "allow"
+# Bevy systems take `Res<T>`, `Query<..>` etc. by value; this lint fires on every system.
+needless_pass_by_value = "allow"
 dbg_macro = "deny"
 todo = "deny"
 unimplemented = "deny"
