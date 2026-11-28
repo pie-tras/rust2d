@@ -30,6 +30,8 @@ pub enum Action {
     ZoomOut,
     /// Debug: toggle the wall under the player.
     Dig,
+    /// Debug: toggle chunk outlines.
+    DebugChunks,
 }
 
 /// Path of the bindings file, relative to the assets folder.
@@ -71,6 +73,7 @@ mod tests {
             Action::ZoomIn,
             Action::ZoomOut,
             Action::Dig,
+            Action::DebugChunks,
         ] {
             assert!(bindings.get(action).is_some(), "{action:?} is not bound");
         }

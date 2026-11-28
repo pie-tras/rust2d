@@ -45,3 +45,6 @@ gamepad = ["LeftTrigger"]
 [dig]
 keys = ["KeyE"]
 gamepad = ["West"]
+
+[debug_chunks]
+keys = ["F3"]

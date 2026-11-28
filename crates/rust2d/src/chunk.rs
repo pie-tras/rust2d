@@ -2,9 +2,12 @@
 //!
 //! The world is a grid of square chunks of [`ChunkConfig::size`] tiles. Every
 //! anchor (for now a stand-in for the player; later each local player) keeps
-//! the `(2 * load_radius + 1)²` chunks around it loaded. Chunks are unloaded
-//! once they are more than `load_radius + unload_margin` chunks from every
-//! anchor, so walking back and forth across a border doesn't thrash.
+//! exactly the `(2 * load_radius + 1)²` chunks around its *center chunk*
+//! loaded, and everything else is unloaded. The center only moves to a
+//! neighboring chunk once the anchor is [`ChunkConfig::recenter_margin`]
+//! tiles past the border, so walking back and forth across a border doesn't
+//! load and unload chunks every step. The anchor is always inside the loaded
+//! area: at most `recenter_margin` tiles into a neighbor of the center.
 //!
 //! # Data
 //!
@@ -178,8 +181,9 @@ pub struct ChunkConfig {
     pub size: u32,
     /// Rings of chunks kept loaded around each anchor. `1` gives 3x3.
     pub load_radius: u32,
-    /// Extra rings a chunk may drift out of range before it unloads.
-    pub unload_margin: u32,
+    /// How many tiles past its center chunk's border an anchor must move
+    /// before the center switches. Must be less than `size`.
+    pub recenter_margin: u32,
     /// Height of wall blocks in world units.
     pub wall_height: f32,
 }
@@ -189,7 +193,7 @@ impl Default for ChunkConfig {
         Self {
             size: 8,
             load_radius: 1,
-            unload_margin: 1,
+            recenter_margin: 2,
             wall_height: 1.0,
         }
     }
@@ -197,7 +201,34 @@ impl Default for ChunkConfig {
 
 /// Keeps the chunks around this entity loaded.
 #[derive(Component, Debug, Default)]
-pub struct ChunkAnchor;
+pub struct ChunkAnchor {
+    center: Option<ChunkCoord>,
+}
+
+impl ChunkAnchor {
+    /// The chunk the loaded area is currently centered on.
+    #[must_use]
+    pub const fn center(&self) -> Option<ChunkCoord> {
+        self.center
+    }
+}
+
+/// The new center chunk for an anchor on `tile` whose center was `current`.
+///
+/// Keeps `current` while `tile` is within `margin` tiles of it; otherwise
+/// switches to the chunk containing `tile`.
+#[must_use]
+pub fn recenter(current: Option<ChunkCoord>, tile: IVec2, size: u32, margin: u32) -> ChunkCoord {
+    let containing = tile_to_chunk(tile, size).0;
+    let Some(current) = current else {
+        return containing;
+    };
+    let margin = IVec2::splat(i32::try_from(margin).unwrap_or(0));
+    let min = chunk_tile(current, UVec2::ZERO, size) - margin;
+    let max = chunk_tile(current, UVec2::splat(size), size) + margin;
+    let inside = tile.cmpge(min).all() && tile.cmplt(max).all();
+    if inside { current } else { containing }
+}
 
 /// Produces a chunk that has never been saved. Runs on a worker thread.
 #[derive(Resource, Clone)]
@@ -412,6 +443,69 @@ pub struct ChunkPlugin {
     pub config: ChunkConfig,
 }
 
+/// Gizmo group for chunk debug outlines. On in debug builds; toggle with
+/// [`toggle_chunk_outlines`] or through [`GizmoConfigStore`].
+///
+/// Outlines are drawn at floor level on top of everything:
+/// - green: loaded chunks
+/// - yellow: chunks loading on a worker thread
+/// - cyan (inset): each anchor's center chunk
+#[derive(Default, Reflect, GizmoConfigGroup)]
+pub struct ChunkGizmos;
+
+/// Turns the chunk outlines on or off.
+pub fn toggle_chunk_outlines(mut store: ResMut<GizmoConfigStore>) {
+    let (config, _) = store.config_mut::<ChunkGizmos>();
+    config.enabled = !config.enabled;
+}
+
+fn configure_chunk_gizmos(mut store: ResMut<GizmoConfigStore>) {
+    let (config, _) = store.config_mut::<ChunkGizmos>();
+    config.enabled = cfg!(debug_assertions);
+    // Draw over walls so the borders are always visible.
+    config.depth_bias = -1.0;
+    config.line.width = 2.0;
+}
+
+fn chunk_outline(coord: ChunkCoord, size: u32, inset: f32) -> [Vec3; 4] {
+    let min = chunk_tile(coord, UVec2::ZERO, size).as_vec2() + inset;
+    let max = chunk_tile(coord, UVec2::splat(size), size).as_vec2() - inset;
+    let y = 0.02;
+    [
+        Vec3::new(min.x, y, min.y),
+        Vec3::new(max.x, y, min.y),
+        Vec3::new(max.x, y, max.y),
+        Vec3::new(min.x, y, max.y),
+    ]
+}
+
+fn draw_chunk_outlines(
+    mut gizmos: Gizmos<ChunkGizmos>,
+    config: Res<ChunkConfig>,
+    world: Res<TileWorld>,
+    pending: Res<PendingChunks>,
+    anchors: Query<&ChunkAnchor>,
+) {
+    for &coord in world.loaded.keys() {
+        gizmos.lineloop(
+            chunk_outline(coord, config.size, 0.05),
+            Color::srgb(0.2, 1.0, 0.3),
+        );
+    }
+    for &coord in pending.0.keys() {
+        gizmos.lineloop(
+            chunk_outline(coord, config.size, 0.05),
+            Color::srgb(1.0, 0.85, 0.1),
+        );
+    }
+    for center in anchors.iter().filter_map(ChunkAnchor::center) {
+        gizmos.lineloop(
+            chunk_outline(center, config.size, 0.4),
+            Color::srgb(0.2, 0.9, 1.0),
+        );
+    }
+}
+
 /// Chunk systems, in order. Runs in [`Update`].
 #[derive(SystemSet, Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ChunkSystems {
@@ -444,6 +538,14 @@ impl Plugin for ChunkPlugin {
                     .in_set(ChunkSystems::Stream),
             )
             .add_systems(Update, remesh_dirty.in_set(ChunkSystems::Remesh))
+            .init_gizmo_group::<ChunkGizmos>()
+            .add_systems(Startup, configure_chunk_gizmos)
+            .add_systems(
+                Update,
+                draw_chunk_outlines
+                    .after(ChunkSystems::Remesh)
+                    .run_if(in_state(AppState::InGame)),
+            )
             .add_systems(OnExit(AppState::InGame), unload_all);
     }
 }
@@ -478,36 +580,43 @@ struct MeshInputs<'w> {
     atlases: Res<'w, ChunkAtlases>,
 }
 
-fn anchor_chunks(
-    anchors: &Query<&GlobalTransform, With<ChunkAnchor>>,
-    size: u32,
+/// Updates each anchor's center chunk and returns all centers.
+fn update_anchor_centers(
+    anchors: &mut Query<(&GlobalTransform, &mut ChunkAnchor)>,
+    config: &ChunkConfig,
 ) -> Vec<ChunkCoord> {
     anchors
-        .iter()
-        .map(|transform| tile_to_chunk(world_to_tile(transform.translation()), size).0)
+        .iter_mut()
+        .map(|(transform, mut anchor)| {
+            let tile = world_to_tile(transform.translation());
+            let center = recenter(anchor.center, tile, config.size, config.recenter_margin);
+            if anchor.center != Some(center) {
+                anchor.center = Some(center);
+            }
+            center
+        })
         .collect()
 }
 
 fn request_chunks(
     mut commands: Commands,
     inputs: MeshInputs,
-    anchors: Query<&GlobalTransform, With<ChunkAnchor>>,
+    mut anchors: Query<(&GlobalTransform, &mut ChunkAnchor)>,
     generator: Res<ChunkGenerator>,
     mut store: ResMut<ChunkStore>,
     mut world: ResMut<TileWorld>,
     mut pending: ResMut<PendingChunks>,
 ) {
     let config = &inputs.config;
-    let centers = anchor_chunks(&anchors, config.size);
+    let centers = update_anchor_centers(&mut anchors, config);
     let wanted = chunks_in_range(&centers, config.load_radius);
-    let keep = chunks_in_range(&centers, config.load_radius + config.unload_margin);
 
-    // Unload chunks that drifted out of range, saving edits.
+    // Unload chunks that left the area, saving edits.
     let leaving: Vec<ChunkCoord> = world
         .loaded
         .keys()
         .copied()
-        .filter(|coord| !keep.contains(coord))
+        .filter(|coord| !wanted.contains(coord))
         .collect();
     for coord in leaving {
         if let Some(chunk) = world.loaded.remove(&coord) {
@@ -520,7 +629,7 @@ fn request_chunks(
         world.dirty.remove(&coord);
     }
     // Dropping a task cancels it.
-    pending.0.retain(|coord, _| keep.contains(coord));
+    pending.0.retain(|coord, _| wanted.contains(coord));
 
     // Start loading chunks that came into range.
     let pool = AsyncComputeTaskPool::get();
@@ -723,6 +832,68 @@ mod tests {
             chunk_distance(ChunkCoord(IVec2::new(-2, 1)), ChunkCoord(IVec2::ONE)),
             3
         );
+    }
+
+    #[test]
+    fn recenter_waits_for_margin_past_the_border() {
+        let origin = Some(ChunkCoord(IVec2::ZERO));
+        // Inside the chunk, or up to 2 tiles past any border: stay.
+        for tile in [
+            IVec2::new(4, 4),
+            IVec2::new(9, 0),
+            IVec2::new(-2, 7),
+            IVec2::new(-2, -2),
+        ] {
+            assert_eq!(
+                recenter(origin, tile, 8, 2),
+                ChunkCoord(IVec2::ZERO),
+                "{tile}"
+            );
+        }
+        // Three tiles past: switch to the chunk containing the tile.
+        assert_eq!(
+            recenter(origin, IVec2::new(10, 3), 8, 2),
+            ChunkCoord(IVec2::new(1, 0))
+        );
+        assert_eq!(
+            recenter(origin, IVec2::new(-3, -3), 8, 2),
+            ChunkCoord(IVec2::new(-1, -1))
+        );
+        // Walking back by one tile doesn't switch back.
+        let east = Some(ChunkCoord(IVec2::new(1, 0)));
+        assert_eq!(
+            recenter(east, IVec2::new(7, 3), 8, 2),
+            ChunkCoord(IVec2::new(1, 0))
+        );
+        // No center yet: use the containing chunk.
+        assert_eq!(
+            recenter(None, IVec2::new(-1, 0), 8, 2),
+            ChunkCoord(IVec2::new(-1, 0))
+        );
+    }
+
+    #[test]
+    fn anchor_stays_inside_loaded_area() {
+        // Walk a long zig-zag path and check the anchor's own chunk is
+        // always within the 3x3 around its center.
+        let mut center = None;
+        let mut tile = IVec2::ZERO;
+        for step in 0..400 {
+            let direction = match (step / 13) % 4 {
+                0 => IVec2::X,
+                1 => IVec2::Y,
+                2 => IVec2::NEG_X,
+                _ => IVec2::new(1, -1),
+            };
+            tile += direction;
+            let next = recenter(center, tile, 8, 2);
+            center = Some(next);
+            let own = tile_to_chunk(tile, 8).0;
+            assert!(
+                chunk_distance(own, next) <= 1,
+                "step {step}: {tile} left the 3x3"
+            );
+        }
     }
 
     #[test]

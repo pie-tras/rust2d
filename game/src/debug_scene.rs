@@ -2,10 +2,15 @@
 //!
 //! The "player" is a lantern that follows the camera focus and anchors chunk
 //! loading. Move with the `move_*` actions, zoom with `zoom_in` /
-//! `zoom_out`, and toggle the wall under the player with `dig`.
+//! `zoom_out`, toggle the wall under the player with `dig`, and toggle chunk
+//! outlines with `debug_chunks`.
 
 use bevy::prelude::*;
-use rust2d::{chunk::world_to_tile, prelude::*, render};
+use rust2d::{
+    chunk::{toggle_chunk_outlines, world_to_tile},
+    prelude::*,
+    render,
+};
 
 use crate::input::Action;
 
@@ -16,6 +21,10 @@ pub struct DebugScenePlugin;
 impl Plugin for DebugScenePlugin {
     fn build(&self, app: &mut App) {
         app.add_systems(OnEnter(AppState::InGame), spawn_scene)
+            .add_systems(
+                Update,
+                toggle_chunk_outlines.run_if(action_just_pressed(Action::DebugChunks)),
+            )
             .add_systems(
                 Update,
                 (
@@ -47,7 +56,7 @@ fn spawn_scene(mut commands: Commands, manifest: Manifest, mut camera: ResMut<Ca
     commands.spawn((
         DespawnOnExit(AppState::InGame),
         Lantern,
-        ChunkAnchor,
+        ChunkAnchor::default(),
         PointLight {
             color: Color::srgb(1.0, 0.9, 0.75),
             intensity: 120_000.0,

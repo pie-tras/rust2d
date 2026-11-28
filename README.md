@@ -94,8 +94,11 @@ F11 always toggles fullscreen.
 ## Chunks
 
 The world is a grid of `ChunkConfig::size` (8) tile chunks. Each entity with a
-`ChunkAnchor` keeps the chunks within `load_radius` (1, so 3x3) loaded;
-chunks unload once they are `unload_margin` further away from every anchor.
+`ChunkAnchor` keeps exactly the chunks within `load_radius` (1, so 3x3) of its
+center chunk loaded; everything else unloads. The center only moves once the
+anchor is `recenter_margin` (2) tiles past the border, so walking along a
+border doesn't reload chunks. F3 toggles chunk outlines (on in debug builds):
+green loaded, yellow loading, cyan each anchor's center.
 
 - `ChunkData` (tiles + lights) is serializable. Loaded chunks live in
   `TileWorld`; edit through it (`set_wall`) so the chunk re-meshes.
