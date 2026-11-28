@@ -127,6 +127,26 @@ impl TileMeshBuilder {
     }
 }
 
+/// Picks one of `count` variants for `tile`, scattered but stable: the same
+/// tile and `seed` always give the same result, so re-meshing a chunk never
+/// reshuffles its tiles. Returns `0` when `count` is `0`.
+#[must_use]
+pub fn tile_variant(tile: IVec2, seed: u32, count: u32) -> u32 {
+    if count == 0 {
+        return 0;
+    }
+    // Hash the coordinates (a "lowbias32" style integer mix).
+    let mut h = tile.x.cast_unsigned().wrapping_mul(0x8da6_b343)
+        ^ tile.y.cast_unsigned().wrapping_mul(0xd816_3841)
+        ^ seed.wrapping_mul(0xcb1a_b31f);
+    h ^= h >> 16;
+    h = h.wrapping_mul(0x7feb_352d);
+    h ^= h >> 15;
+    h = h.wrapping_mul(0x846c_a68b);
+    h ^= h >> 16;
+    h % count
+}
+
 fn tile_corner(tile: IVec2) -> [f32; 2] {
     #[expect(
         clippy::cast_precision_loss,
@@ -172,6 +192,27 @@ mod tests {
             [Vec3::Y, Vec3::Y, Vec3::Y, Vec3::Y, Vec3::Z, Vec3::Z],
             "floor and wall tops must face up, wall fronts south"
         );
+    }
+
+    #[test]
+    fn tile_variants_are_stable_and_spread() {
+        let mut counts = [0_u32; 3];
+        for z in -16..16 {
+            for x in -16..16 {
+                let tile = IVec2::new(x, z);
+                let variant = tile_variant(tile, 7, 3);
+                assert_eq!(variant, tile_variant(tile, 7, 3), "variant must be stable");
+                counts[variant as usize] += 1;
+            }
+        }
+        // 1024 tiles over 3 variants: each should get a fair share.
+        for (variant, count) in counts.iter().enumerate() {
+            assert!(
+                (250..430).contains(count),
+                "variant {variant} picked {count} times out of 1024"
+            );
+        }
+        assert_eq!(tile_variant(IVec2::ONE, 0, 0), 0);
     }
 
     #[test]

@@ -1,7 +1,7 @@
 //! Temporary test scene for checking the camera, lighting and wall rendering.
 //!
-//! Floor and walls are batched meshes textured with tile (0, 0) of the
-//! `floor` and `wall` atlases. This gets replaced by the chunked tile world.
+//! Floor and walls are batched meshes textured from the `floor` and `wall`
+//! atlases: each floor tile picks a grass variant, walls use wall (0, 0). This gets replaced by the chunked tile world.
 //!
 //! Move the camera focus with the `move_*` actions and zoom with
 //! `zoom_in` / `zoom_out` to check camera smoothing.
@@ -30,6 +30,9 @@ struct OrbitingLight;
 
 /// Floor covers tiles `-FLOOR_HALF..FLOOR_HALF` on both axes.
 const FLOOR_HALF: i32 = 12;
+/// Grass variants are floor atlas tiles (0, 0) through (2, 0).
+const GRASS_VARIANTS: u32 = 3;
+const GRASS_SEED: u32 = 1;
 const CAMERA_SPEED: f32 = 6.0;
 const ZOOM_SPEED: f32 = 2.0;
 
@@ -57,15 +60,17 @@ fn spawn_scene(
         error!("debug scene needs the `floor` and `wall` atlases from the asset manifest");
         return;
     };
-    // Test: every floor and wall face uses tile (0, 0) of its atlas.
-    let floor_uv = floor_atlas.uv_rect(0, 0);
+    // Test: floors pick one of the grass variants in row 0, columns
+    // 0..GRASS_VARIANTS; every wall face uses wall tile (0, 0).
     let wall_uv = wall_atlas.uv_rect(0, 0);
 
     // One batched mesh for the whole floor.
     let mut floor = render::TileMeshBuilder::new();
     for z in -FLOOR_HALF..FLOOR_HALF {
         for x in -FLOOR_HALF..FLOOR_HALF {
-            floor.floor(IVec2::new(x, z), floor_uv);
+            let tile = IVec2::new(x, z);
+            let variant = render::tile_variant(tile, GRASS_SEED, GRASS_VARIANTS);
+            floor.floor(tile, floor_atlas.uv_rect(variant, 0));
         }
     }
     commands.spawn((
