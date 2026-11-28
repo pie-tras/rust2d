@@ -85,6 +85,15 @@ impl Atlas {
     pub const fn index(&self, column: u32, row: u32) -> usize {
         (row * self.grid.x + column) as usize
     }
+
+    /// Normalized UV rectangle of the tile at `column`, `row` (from the top
+    /// left), for building meshes that sample this atlas.
+    #[must_use]
+    pub fn uv_rect(&self, column: u32, row: u32) -> Rect {
+        let cell = Vec2::ONE / self.grid.as_vec2();
+        let min = UVec2::new(column, row).as_vec2() * cell;
+        Rect::from_corners(min, min + cell)
+    }
 }
 
 /// A loaded manifest: every listed asset by name.
@@ -366,5 +375,17 @@ mod tests {
         assert_eq!(atlas.index(0, 0), 0);
         assert_eq!(atlas.index(3, 0), 3);
         assert_eq!(atlas.index(1, 2), 17);
+    }
+
+    #[test]
+    fn atlas_uv_rect() {
+        let atlas = Atlas {
+            image: Handle::default(),
+            layout: Handle::default(),
+            tile_size: UVec2::splat(8),
+            grid: UVec2::new(8, 4),
+        };
+        assert_eq!(atlas.uv_rect(0, 0), Rect::new(0.0, 0.0, 0.125, 0.25));
+        assert_eq!(atlas.uv_rect(7, 3), Rect::new(0.875, 0.75, 1.0, 1.0));
     }
 }
