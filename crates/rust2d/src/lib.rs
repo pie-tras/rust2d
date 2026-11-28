@@ -7,12 +7,13 @@
 //! lights, shadows and depth sorting while keeping a pixel-art look.
 //!
 //! Add [`Rust2dPlugin`] to an empty [`App`] to get a configured window, the
-//! [`state::AppState`] machine, asset loading, input bindings and the main
-//! camera.
+//! [`state::AppState`] machine, a data-driven asset manifest, input bindings
+//! and the main camera.
 
 pub mod camera;
 pub mod input;
 pub mod loading;
+pub mod manifest;
 pub mod prelude;
 pub mod render;
 pub mod state;

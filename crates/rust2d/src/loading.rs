@@ -1,8 +1,10 @@
 //! Asset loading during [`AppState::Loading`].
 //!
-//! Games describe the assets they need as an [`AssetCollection`] resource and
-//! register it with [`AssetCollectionAppExt::init_asset_collection`]. The app
-//! stays in [`AppState::Loading`] until every registered asset (and its
+//! Anything that must be ready before the main menu is added to the
+//! [`LoadingQueue`]: the asset manifest
+//! ([`ManifestAppExt`](crate::manifest::ManifestAppExt)) and input bindings
+//! ([`InputActionAppExt`](crate::input::InputActionAppExt)) do this for you.
+//! The app stays in [`AppState::Loading`] until every queued asset (and its
 //! dependencies) has finished loading and a minimum time has passed, then
 //! moves to [`AppState::MainMenu`]. The minimum keeps the loading screen from
 //! flashing by; [`LoadingQueue::displayed_progress`] eases over that time.
@@ -15,32 +17,6 @@ use bevy::{
 };
 
 use crate::state::AppState;
-
-/// A resource holding handles to assets that must be loaded before leaving
-/// [`AppState::Loading`].
-///
-/// The resource is created with [`FromWorld`], which is where the handles
-/// should be loaded from the [`AssetServer`].
-pub trait AssetCollection: Resource + FromWorld {
-    /// Every asset in this collection.
-    fn asset_ids(&self) -> Vec<UntypedAssetId>;
-}
-
-/// Registers [`AssetCollection`]s on an [`App`].
-pub trait AssetCollectionAppExt {
-    /// Creates the collection (starting its loads) and blocks leaving
-    /// [`AppState::Loading`] until it has finished loading.
-    fn init_asset_collection<T: AssetCollection>(&mut self) -> &mut Self;
-}
-
-impl AssetCollectionAppExt for App {
-    fn init_asset_collection<T: AssetCollection>(&mut self) -> &mut Self {
-        self.init_resource::<T>();
-        let ids = self.world().resource::<T>().asset_ids();
-        self.world_mut().resource_mut::<LoadingQueue>().extend(ids);
-        self
-    }
-}
 
 /// Assets still being waited on.
 #[derive(Resource, Debug, Default)]
@@ -122,7 +98,11 @@ fn poll_loading(
             RecursiveDependencyLoadState::Loaded => false,
             RecursiveDependencyLoadState::Failed(err) => {
                 // Don't hang on the loading screen; the asset will render as missing.
-                error!("failed to load asset {id:?}: {err}");
+                if let Some(path) = server.get_path(id) {
+                    error!("failed to load {path}: {err}");
+                } else {
+                    error!("failed to load asset {id:?}: {err}");
+                }
                 false
             }
             RecursiveDependencyLoadState::NotLoaded | RecursiveDependencyLoadState::Loading => true,

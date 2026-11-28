@@ -11,13 +11,15 @@ we get real lighting, shadows and depth sorting for free.
 crates/rust2d/   reusable framework (library)
   camera.rs      tilted orthographic MainCamera, smoothed follow + zoom via CameraTarget
   input.rs       data-driven action bindings loaded from *.input.toml
-  loading.rs     AssetCollection + LoadingQueue, drives AppState::Loading
+  loading.rs     LoadingQueue, drives AppState::Loading
+  manifest.rs    data-driven asset manifest loaded from *.assets.toml
   render.rs      render layers + top/front-only wall mesh with solid shadows
   state.rs       AppState / GamePhase / Simulating + GameplaySystems set
   window.rs      WindowConfig, runtime WindowSettings, fullscreen, pause on focus loss
 game/            the top-down game built on the framework (lib + thin main.rs)
 assets/          shared by the workspace (see .cargo/config.toml)
-  config/        game.input.toml: key / gamepad bindings
+  config/        game.assets.toml: every asset by name
+                 game.input.toml: key / gamepad bindings
   texture/       pixel art
 ```
 
@@ -46,13 +48,32 @@ AppState::Loading ──► AppState::MainMenu ◄──► AppState::InGame
                                                 └─ GamePhase::Running ◄──► GamePhase::Paused
 ```
 
-- `AppState::Loading` waits for every registered `AssetCollection`.
+- `AppState::Loading` waits for the asset manifest, input bindings and
+  anything else in the `LoadingQueue`, for at least `min_loading_time`.
 - `GamePhase` is a sub-state that only exists in `InGame` and always starts as
   `Running`.
 - `Simulating` is a computed state that exists only while `InGame` and
   `Running`. Systems in the `GameplaySystems` set (in `Update` or
   `FixedUpdate`) only run while simulating, so pausing freezes the world.
 - Tag entities with `DespawnOnExit(state)` to clean them up automatically.
+
+## Assets
+
+Every asset is listed by name in `assets/config/game.assets.toml`:
+
+```toml
+[images]
+boat = "texture/boat.png"
+
+[atlases.floor]
+image = "texture/floor.png"
+tile_size = [8, 8]   # columns and rows come from the image size
+```
+
+Look them up with the `Manifest` system param: `manifest.image("boat")`,
+`manifest.atlas("floor")`. A missing file or an image that doesn't split into
+whole tiles fails the load with an error naming the entry. A test also checks
+the shipped manifest against the files on disk.
 
 ## Input
 
@@ -86,4 +107,3 @@ F11 always toggles fullscreen.
 - Entities as camera-facing textured quads that depth-sort against walls.
 - Pixel-perfect camera snapping / integer scaling.
 - Per-player input mapping for local multiplayer.
-- Data-driven asset manifest (TOML) instead of the `TextureAssets` struct.
