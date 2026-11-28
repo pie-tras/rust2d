@@ -1,0 +1,5 @@
+[env]
+# Assets live at the workspace root rather than next to each crate's manifest.
+# Bevy reads this at runtime when launched through `cargo run`; shipped builds
+# fall back to an `assets/` directory next to the executable.
+BEVY_ASSET_ROOT = { value = "", relative = true }

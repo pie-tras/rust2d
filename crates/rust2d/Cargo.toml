@@ -1,0 +1,23 @@
+[package]
+name = "rust2d"
+version = "0.1.0"
+description = "Bevy framework for 2D games rendered in 3D with an orthographic camera"
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
+
+[lints]
+workspace = true
+
+[features]
+default = []
+# Dynamically link bevy for faster incremental dev builds.
+dev = ["bevy/dynamic_linking"]
+
+[dependencies]
+bevy.workspace = true
+serde.workspace = true
+toml.workspace = true

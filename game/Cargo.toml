@@ -4,37 +4,21 @@ version = "0.1.0"
 description.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+repository.workspace = true
+readme.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [lints]
 workspace = true
 
+[features]
+default = []
+# Faster incremental dev builds: `cargo run --features dev`. Never ship with this.
+dev = ["rust2d/dev"]
+
 [dependencies]
-bevy = "0.20.1"
-log = { version = "0.4", features = ["max_level_debug", "release_max_level_warn"] }  # improve bevy runtime performance
-
-# Enable a small amount of optimization in the dev profile.
-[profile.dev]
-opt-level = 1
-
-# Enable a large amount of optimization in the dev profile for dependencies.
-[profile.dev.package."*"]
-opt-level = 3
-
-# Enable more optimization in the release profile at the cost of compile time.
-[profile.release]
-# Compile the entire crate as one unit.
-# Slows compile times, marginal improvements.
-codegen-units = 1
-# Do a second optimization pass over the entire program, including dependencies.
-# Slows compile times, marginal improvements.
-lto = "thin"
-
-# Optimize for size in the wasm-release profile to reduce load times and bandwidth usage on web.
-[profile.wasm-release]
-# Default to release profile values.
-inherits = "release"
-# Optimize with size in mind (also try "z", sometimes it is better).
-# Slightly slows compile times, great improvements to file size and runtime performance.
-opt-level = "s"
-# Strip all debugging information from the binary to slightly reduce file size.
-strip = "debuginfo"
+rust2d.workspace = true
+bevy.workspace = true
+serde.workspace = true
+log.workspace = true
