@@ -41,3 +41,7 @@ gamepad = ["RightTrigger"]
 [zoom_out]
 keys = ["Minus", "NumpadSubtract"]
 gamepad = ["LeftTrigger"]
+
+[dig]
+keys = ["KeyE"]
+gamepad = ["West"]

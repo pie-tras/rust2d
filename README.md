@@ -10,10 +10,11 @@ we get real lighting, shadows and depth sorting for free.
 ```text
 crates/rust2d/   reusable framework (library)
   camera.rs      tilted orthographic MainCamera, smoothed follow + zoom via CameraTarget
+  chunk.rs       chunked tile world streamed around ChunkAnchors on worker threads
   input.rs       data-driven action bindings loaded from *.input.toml
   loading.rs     LoadingQueue, drives AppState::Loading
   manifest.rs    data-driven asset manifest loaded from *.assets.toml
-  render.rs      render layers + top/front-only wall mesh with solid shadows
+  render.rs      render layers, TileMeshBuilder (batched tile faces), tile_variant
   state.rs       AppState / GamePhase / Simulating + GameplaySystems set
   window.rs      WindowConfig, runtime WindowSettings, fullscreen, pause on focus loss
 game/            the top-down game built on the framework (lib + thin main.rs)
@@ -90,6 +91,25 @@ Unknown actions, keys or buttons fail to load. Read actions through
 `Res<ActionState<Action>>` or `.run_if(action_just_pressed(Action::Confirm))`.
 F11 always toggles fullscreen.
 
+## Chunks
+
+The world is a grid of `ChunkConfig::size` (8) tile chunks. Each entity with a
+`ChunkAnchor` keeps the chunks within `load_radius` (1, so 3x3) loaded;
+chunks unload once they are `unload_margin` further away from every anchor.
+
+- `ChunkData` (tiles + lights) is serializable. Loaded chunks live in
+  `TileWorld`; edit through it (`set_wall`) so the chunk re-meshes.
+- Chunks load on the async compute pool: saved data from `ChunkStore`, or the
+  game's `ChunkGenerator`, plus mesh building. Modified chunks are written back
+  to `ChunkStore` on unload. `ChunkStore` is in memory for now and is where disk
+  saving plugs in.
+- Each chunk is one entity with batched floor / wall / shadow meshes and its
+  lights as children, so it is frustum-culled as a unit and its lights load
+  and unload with it.
+
+In the debug scene, `dig` (E / gamepad West) toggles the wall under the
+player.
+
 ## World conventions
 
 - `X` east, `Y` up, `Z` south (toward the bottom of the screen).
@@ -103,7 +123,7 @@ F11 always toggles fullscreen.
 
 ## Planned
 
-- Chunked floor/wall meshes, rebuilt when a wall is mined.
+- Persisting `ChunkStore` to disk; entities stored in chunks.
 - Entities as camera-facing textured quads that depth-sort against walls.
 - Pixel-perfect camera snapping / integer scaling.
 - Per-player input mapping for local multiplayer.

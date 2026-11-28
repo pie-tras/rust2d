@@ -28,6 +28,8 @@ pub enum Action {
     ZoomIn,
     /// Zoom the camera out.
     ZoomOut,
+    /// Debug: toggle the wall under the player.
+    Dig,
 }
 
 /// Path of the bindings file, relative to the assets folder.
@@ -68,6 +70,7 @@ mod tests {
             Action::MoveRight,
             Action::ZoomIn,
             Action::ZoomOut,
+            Action::Dig,
         ] {
             assert!(bindings.get(action).is_some(), "{action:?} is not bound");
         }

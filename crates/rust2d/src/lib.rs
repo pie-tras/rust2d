@@ -11,6 +11,7 @@
 //! and the main camera.
 
 pub mod camera;
+pub mod chunk;
 pub mod input;
 pub mod loading;
 pub mod manifest;

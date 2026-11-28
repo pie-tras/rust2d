@@ -86,6 +86,13 @@ impl Atlas {
         (row * self.grid.x + column) as usize
     }
 
+    /// Normalized UV rectangle of the tile at row-major `index`.
+    #[must_use]
+    pub fn uv_rect_index(&self, index: u32) -> Rect {
+        let columns = self.grid.x.max(1);
+        self.uv_rect(index % columns, index / columns)
+    }
+
     /// Normalized UV rectangle of the tile at `column`, `row` (from the top
     /// left), for building meshes that sample this atlas.
     #[must_use]
@@ -387,5 +394,6 @@ mod tests {
         };
         assert_eq!(atlas.uv_rect(0, 0), Rect::new(0.0, 0.0, 0.125, 0.25));
         assert_eq!(atlas.uv_rect(7, 3), Rect::new(0.875, 0.75, 1.0, 1.0));
+        assert_eq!(atlas.uv_rect_index(17), atlas.uv_rect(1, 2));
     }
 }

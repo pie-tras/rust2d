@@ -1,13 +1,11 @@
-//! Temporary test scene for checking the camera, lighting and wall rendering.
+//! Temporary test scene: a streamed, chunked world around a stand-in player.
 //!
-//! Floor and walls are batched meshes textured from the `floor` and `wall`
-//! atlases: each floor tile picks a grass variant, walls use wall (0, 0). This gets replaced by the chunked tile world.
-//!
-//! Move the camera focus with the `move_*` actions and zoom with
-//! `zoom_in` / `zoom_out` to check camera smoothing.
+//! The "player" is a lantern that follows the camera focus and anchors chunk
+//! loading. Move with the `move_*` actions, zoom with `zoom_in` /
+//! `zoom_out`, and toggle the wall under the player with `dig`.
 
-use bevy::{light::NotShadowCaster, prelude::*};
-use rust2d::{prelude::*, render};
+use bevy::prelude::*;
+use rust2d::{chunk::world_to_tile, prelude::*, render};
 
 use crate::input::Action;
 
@@ -20,120 +18,46 @@ impl Plugin for DebugScenePlugin {
         app.add_systems(OnEnter(AppState::InGame), spawn_scene)
             .add_systems(
                 Update,
-                (orbit_light, move_camera, zoom_camera).in_set(GameplaySystems),
+                (
+                    (move_camera, zoom_camera, follow_focus).chain(),
+                    dig.run_if(action_just_pressed(Action::Dig)),
+                )
+                    .in_set(GameplaySystems),
             );
     }
 }
 
+/// Stand-in for the player: a lantern at the camera focus.
 #[derive(Component)]
-struct OrbitingLight;
+struct Lantern;
 
-/// Floor covers tiles `-FLOOR_HALF..FLOOR_HALF` on both axes.
-const FLOOR_HALF: i32 = 12;
-/// Grass variants are floor atlas tiles (0, 0) through (2, 0).
-const GRASS_VARIANTS: u32 = 3;
-const GRASS_SEED: u32 = 1;
 const CAMERA_SPEED: f32 = 6.0;
 const ZOOM_SPEED: f32 = 2.0;
+const LANTERN_HEIGHT: f32 = 1.5;
 
-/// Material for one atlas: lit, fully rough, sampling the atlas image.
-fn atlas_material(atlas: &Atlas) -> StandardMaterial {
-    StandardMaterial {
-        base_color_texture: Some(atlas.image.clone()),
-        perceptual_roughness: 1.0,
-        reflectance: 0.0,
-        ..default()
-    }
-}
-
-fn spawn_scene(
-    mut commands: Commands,
-    manifest: Manifest,
-    mut meshes: ResMut<Assets<Mesh>>,
-    mut materials: ResMut<Assets<StandardMaterial>>,
-    mut camera: ResMut<CameraTarget>,
-) {
+fn spawn_scene(mut commands: Commands, manifest: Manifest, mut camera: ResMut<CameraTarget>) {
     camera.snap_to(Vec3::ZERO);
 
-    let (Some(floor_atlas), Some(wall_atlas)) = (manifest.atlas("floor"), manifest.atlas("wall"))
-    else {
-        error!("debug scene needs the `floor` and `wall` atlases from the asset manifest");
-        return;
-    };
-    // Test: floors pick one of the grass variants in row 0, columns
-    // 0..GRASS_VARIANTS; every wall face uses wall tile (0, 0).
-    let wall_uv = wall_atlas.uv_rect(0, 0);
-
-    // One batched mesh for the whole floor.
-    let mut floor = render::TileMeshBuilder::new();
-    for z in -FLOOR_HALF..FLOOR_HALF {
-        for x in -FLOOR_HALF..FLOOR_HALF {
-            let tile = IVec2::new(x, z);
-            let variant = render::tile_variant(tile, GRASS_SEED, GRASS_VARIANTS);
-            floor.floor(tile, floor_atlas.uv_rect(variant, 0));
-        }
-    }
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        Mesh3d(meshes.add(floor.build())),
-        MeshMaterial3d(materials.add(atlas_material(&floor_atlas))),
-    ));
-
-    // A wall segment along the north edge and a few free-standing pillars,
-    // batched into one mesh of top and front faces only. A full cube per
-    // wall on the shadow layer makes them cast shadows as if solid.
-    let north_wall = (-6..=6).map(|x| IVec2::new(x, -4));
-    let pillars = [IVec2::new(-3, 1), IVec2::new(2, 2), IVec2::new(4, -1)];
-    let wall_tiles: Vec<IVec2> = north_wall.chain(pillars).collect();
-
-    let mut walls = render::TileMeshBuilder::new();
-    for &tile in &wall_tiles {
-        walls.wall(tile, 1.0, wall_uv, wall_uv);
-    }
-    commands.spawn((
-        DespawnOnExit(AppState::InGame),
-        Mesh3d(meshes.add(walls.build())),
-        MeshMaterial3d(materials.add(atlas_material(&wall_atlas))),
-        NotShadowCaster,
-    ));
-
-    let shadow_block = meshes.add(Cuboid::from_length(1.0));
-    let shadow_material = materials.add(StandardMaterial::default());
-    for tile in wall_tiles {
-        commands.spawn((
-            DespawnOnExit(AppState::InGame),
-            Mesh3d(shadow_block.clone()),
-            MeshMaterial3d(shadow_material.clone()),
-            render::shadow_layers(),
-            Transform::from_translation(tile_center(tile) + Vec3::Y * 0.5),
-        ));
+    if let (Some(floor), Some(wall)) = (manifest.atlas("floor"), manifest.atlas("wall")) {
+        commands.insert_resource(ChunkAtlases { floor, wall });
+    } else {
+        error!("the world needs the `floor` and `wall` atlases from the asset manifest");
     }
 
     commands.spawn((
         DespawnOnExit(AppState::InGame),
-        OrbitingLight,
+        Lantern,
+        ChunkAnchor,
         PointLight {
-            color: Color::srgb(1.0, 0.85, 0.6),
-            intensity: 200_000.0,
-            range: 20.0,
+            color: Color::srgb(1.0, 0.9, 0.75),
+            intensity: 120_000.0,
+            range: 12.0,
             shadow_maps_enabled: true,
             ..default()
         },
         render::light_layers(),
-        Transform::from_xyz(0.0, 2.0, 0.0),
+        Transform::from_xyz(0.0, LANTERN_HEIGHT, 0.0),
     ));
-}
-
-fn tile_center(tile: IVec2) -> Vec3 {
-    #[expect(clippy::cast_precision_loss, reason = "tile coordinates are small")]
-    Vec3::new(tile.x as f32 + 0.5, 0.0, tile.y as f32 + 0.5)
-}
-
-fn orbit_light(time: Res<Time>, mut lights: Query<&mut Transform, With<OrbitingLight>>) {
-    let angle = time.elapsed_secs() * 0.5;
-    for mut transform in &mut lights {
-        transform.translation = Vec3::new(angle.cos() * 4.0, 2.0, angle.sin() * 4.0);
-    }
 }
 
 fn move_camera(
@@ -167,4 +91,15 @@ fn zoom_camera(
     if actions.pressed(Action::ZoomOut) {
         camera.zoom_by(factor.recip());
     }
+}
+
+fn follow_focus(camera: Res<CameraTarget>, mut lantern: Single<&mut Transform, With<Lantern>>) {
+    lantern.translation = camera.focus + Vec3::Y * LANTERN_HEIGHT;
+}
+
+/// Toggles the wall on the tile under the player.
+fn dig(camera: Res<CameraTarget>, mut world: ResMut<TileWorld>) {
+    let tile = world_to_tile(camera.focus);
+    let has_wall = world.tile(tile).and_then(|t| t.wall).is_some();
+    world.set_wall(tile, if has_wall { None } else { Some(0) });
 }

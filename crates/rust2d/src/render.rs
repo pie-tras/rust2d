@@ -90,6 +90,50 @@ impl TileMeshBuilder {
         )
     }
 
+    /// Adds all six faces of a 1x`height`x1 block on `tile`. Used for
+    /// shadow-only volumes, so the UVs are irrelevant.
+    pub fn block(&mut self, tile: IVec2, height: f32) -> &mut Self {
+        let [x0, z0] = tile_corner(tile);
+        let (x1, z1, h) = (x0 + 1.0, z0 + 1.0, height);
+        let uv = Rect::new(0.0, 0.0, 1.0, 1.0);
+        self.quad(
+            [[x0, h, z1], [x1, h, z1], [x1, h, z0], [x0, h, z0]],
+            Vec3::Y,
+            uv,
+        )
+        .quad(
+            [[x0, 0.0, z0], [x1, 0.0, z0], [x1, 0.0, z1], [x0, 0.0, z1]],
+            Vec3::NEG_Y,
+            uv,
+        )
+        .quad(
+            [[x0, 0.0, z1], [x1, 0.0, z1], [x1, h, z1], [x0, h, z1]],
+            Vec3::Z,
+            uv,
+        )
+        .quad(
+            [[x1, 0.0, z0], [x0, 0.0, z0], [x0, h, z0], [x1, h, z0]],
+            Vec3::NEG_Z,
+            uv,
+        )
+        .quad(
+            [[x1, 0.0, z1], [x1, 0.0, z0], [x1, h, z0], [x1, h, z1]],
+            Vec3::X,
+            uv,
+        )
+        .quad(
+            [[x0, 0.0, z0], [x0, 0.0, z1], [x0, h, z1], [x0, h, z0]],
+            Vec3::NEG_X,
+            uv,
+        )
+    }
+
+    /// True if nothing has been added.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.positions.is_empty()
+    }
+
     /// Number of quads added so far.
     #[must_use]
     pub fn quad_count(&self) -> usize {
@@ -192,6 +236,26 @@ mod tests {
             [Vec3::Y, Vec3::Y, Vec3::Y, Vec3::Y, Vec3::Z, Vec3::Z],
             "floor and wall tops must face up, wall fronts south"
         );
+    }
+
+    #[test]
+    fn block_faces_point_outward() {
+        let mut builder = TileMeshBuilder::new();
+        builder.block(IVec2::new(3, -2), 1.0);
+        let normals = triangle_normals(&builder.build());
+        let faces: Vec<Vec3> = normals.chunks(2).map(|pair| pair[0]).collect();
+        assert_eq!(
+            faces,
+            [
+                Vec3::Y,
+                Vec3::NEG_Y,
+                Vec3::Z,
+                Vec3::NEG_Z,
+                Vec3::X,
+                Vec3::NEG_X
+            ]
+        );
+        assert!(normals.chunks(2).all(|pair| pair[0] == pair[1]));
     }
 
     #[test]

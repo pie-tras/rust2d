@@ -4,6 +4,7 @@ pub mod assets;
 pub mod debug_scene;
 pub mod input;
 pub mod menu;
+pub mod world;
 
 use bevy::prelude::*;
 
@@ -17,6 +18,7 @@ impl Plugin for GamePlugin {
             input::InputPlugin,
             assets::AssetsPlugin,
             menu::MenuPlugin,
+            world::WorldPlugin,
             debug_scene::DebugScenePlugin,
         ));
     }
